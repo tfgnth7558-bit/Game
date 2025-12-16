@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>마지막 열차는 도착하지 않았다</title>
+    <style>
+        /* 기본 설정: 모든 요소의 패딩/마진 초기화, 모바일 폰트 크기 설정 */
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: #f4f4f9; /* 배경색 */
+            color: #333;
+            display: flex;
+            justify-content: center; /* 가운데 정렬 */
+            min-height: 100vh; /* 전체 화면 높이 사용 */
+        }
+
+        /* 게임 컨테이너: 모바일 최대 너비 제한 */
+        #game-container {
+            width: 100%;
+            max-width: 450px; /* 모바일 기기 최대 너비 */
+            background-color: #fff;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+            padding: 15px;
+            box-sizing: border-box;
+        }
+
+        /* 상태창 스타일 */
+        .status-board {
+            background-color: #e0f7fa; /* 하늘색 배경 */
+            border-radius: 8px;
+            padding: 10px;
+            margin-bottom: 20px;
+            font-size: 0.9em;
+            line-height: 1.5;
+            border-left: 5px solid #00bcd4;
+        }
+        .status-board p {
+            margin: 5px 0;
+        }
+
+        /* 스토리 텍스트 영역 */
+        .story-main {
+            min-height: 150px; /* 최소 높이로 내용이 적어도 레이아웃 유지 */
+            margin-bottom: 30px;
+            padding: 10px 0;
+        }
+        .story-text {
+            font-size: 1.1em;
+            line-height: 1.6;
+            white-space: pre-wrap; /* 줄바꿈 유지 */
+        }
+
+        /* 선택지 리스트 스타일 */
+        .choice-list {
+            list-style: none; /* 리스트 점 제거 */
+            padding: 0;
+            margin: 0;
+        }
+
+        .choice-list li {
+            margin-bottom: 10px;
+        }
+
+        /* 버튼 스타일 (선택지) */
+        .choice-list button {
+            width: 100%; /* 너비 100% */
+            padding: 12px 15px;
+            background-color: #4CAF50; /* 녹색 */
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 1em;
+            text-align: left;
+            transition: background-color 0.3s;
+        }
+
+        .choice-list button:hover:not(:disabled),
+        .choice-list button:focus:not(:disabled) {
+            background-color: #45a049;
+        }
+
+        .choice-list button:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+
+        /* 엔딩 화면 스타일 */
+        #ending-screen {
+            text-align: center;
+            padding: 50px 20px;
+        }
+        #ending-screen h2 {
+            color: #FF9800; /* 주황색 */
+            margin-bottom: 20px;
+        }
+        #ending-screen button {
+            margin-top: 30px;
+            padding: 10px 20px;
+            background-color: #2196F3; /* 파란색 */
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+    </style>
+    </head>
+<body>
+    <div id="game-container">
+        
+        <header id="status-board" class="status-board">
+            <p>로딩 중...</p>
+        </header>
+
+        <main class="story-main">
+            <p id="story-text" class="story-text">게임 로딩 중...</p>
+        </main>
+
+        <nav class="choice-nav">
+            <ul id="choice-list" class="choice-list">
+                <li><button disabled>로딩 중...</button></li>
+            </ul>
+        </nav>
+        
+    </div>
+
+    <script>
+        // data.js 역할: 게임의 스토리와 선택지 데이터를 담는 파일입니다.
+        const gameData = {
+            // === 시작 장면 ===
+            "START_SCENE": {
+                text: "낯선 역에 내렸다. 시계는 이미 자정을 넘겼고, 마지막 열차는 도착하지 않았다. 텅 빈 대합실에서 뭘 해야 할까?",
+                choices: [
+                    { text: "역 주변을 조사한다.", nextSceneId: "SCENE_TOWN_1", effect: { hp: -1, time: 1 } },
+                    { text: "일단 역 내의 숙소로 간다. (50💰 소비)", nextSceneId: "SCENE_INN_1", effect: { money: -50 } }
+                ]
+            },
+
+            // === 마을 조사 장면 (예시) ===
+            "SCENE_TOWN_1": {
+                text: "역 앞은 오래된 마을 광장이다. 새벽 안개가 자욱하다. 멀리서 인기척이 느껴진다.",
+                choices: [
+                    { text: "인기척이 느껴진 곳으로 다가간다. (단서 획득 가능)", nextSceneId: "SCENE_ENCOUNTER_A", effect: { hp: -2, time: 1, clue: "수상한 쪽지" } },
+                    { text: "위험할 것 같으니 숙소를 찾는다.", nextSceneId: "SCENE_INN_1", effect: { money: -50 } }
+                ]
+            },
+
+            // === 인물 A 만남 장면 (예시) ===
+            "SCENE_ENCOUNTER_A": {
+                text: "다가가보니 어두운 코트를 입은 남자(A)가 서 있다. 그는 당신을 경계하는 눈빛이다. '무슨 일이죠?'",
+                choices: [
+                    { text: "솔직하게 상황을 설명한다. (신뢰도 A 상승)", nextSceneId: "SCENE_ENCOUNTER_A_2", effect: { trustA: 5 } },
+                    { text: "경계하며 대답을 피한다. (신뢰도 A 하락)", nextSceneId: "SCENE_ENCOUNTER_A_2", effect: { trustA: -5 } }
+                ]
+            },
+            
+            // === 인물 A 대화 2 (예시) ===
+            "SCENE_ENCOUNTER_A_2": {
+                text: "그는 잠시 망설이더니 당신에게 뭔가를 건넨다. '이건 당신에게 필요할 겁니다.'",
+                choices: [
+                    { text: "건네받는다. (단서 획득)", nextSceneId: "SCENE_INN_1", effect: { clue: "낡은 사진" } }
+                ]
+            },
+
+            // === 숙소 장면 (예시) ===
+            "SCENE_INN_1": {
+                text: "낡았지만 따뜻한 기운이 도는 숙소다. 여관 주인에게 방을 잡았다.",
+                choices: [
+                    { text: "방에서 잠을 자고 시간을 보낸다. (체력 회복, 다음 시간대로)", nextSceneId: "TIME_ADVANCE", effect: { hp: 10, time: 1 } },
+                    { text: "여관 식당에서 밥을 먹는다. (체력 회복, 20💰 소비)", nextSceneId: "SCENE_INN_MEAL", effect: { hp: 5, money: -20 } }
+                ]
+            },
+            
+            // === 식사 장면 (예시) ===
+            "SCENE_INN_MEAL": {
+                text: "따뜻한 음식을 먹으니 기운이 난다. 이제 뭘 할까?",
+                choices: [
+                    { text: "다시 마을을 조사한다.", nextSceneId: "SCENE_TOWN_1" },
+                    { text: "모든 것을 정리하고 엔딩을 시도해본다.", nextSceneId: "ENDING_CHECK" }
+                ]
+            },
+
+            // 다른 장면들이 여기에 추가될 예정입니다.
+        };
+
+        // 엔딩 데이터 (총 6개 해피 엔딩)
+        const endingData = {
+            "ENDING_A1": {
+                title: "「결국, 당신의 열차」",
+                text: "진실을 밝히고, 인물 A와 함께 이 마을을 떠난다. 당신의 마지막 열차는 예정보다 늦게 도착했지만, 당신을 기다리고 있었다."
+            },
+            "ENDING_A2": {
+                title: "「미완의 진실, 새로운 시작」",
+                text: "진실의 일부만을 밝힌 채, 인물 A와의 깊어진 관계를 바탕으로 새로운 길을 찾아 마을을 떠난다."
+            },
+            "ENDING_B1": {
+                title: "「차가운 진실과 동반자」",
+                text: "모든 단서를 모아 차가운 진실을 세상에 알리고, 인물 B와 함께 사건을 마무리한다."
+            },
+            "ENDING_B2": {
+                title: "「침묵 속의 약속」",
+                text: "진실을 숨기기로 결정했지만, 그 과정에서 인물 B와의 비밀스러운 신뢰 관계가 형성되어 마을에 남게 된다."
+            },
+            "ENDING_C1": {
+                title: "「혼자 떠나는 길」",
+                text: "단서를 모두 모아 사건을 해결했지만, 인물 C는 당신을 따라오지 않았다. 당신은 열차에 혼자 오른다."
+            },
+            "ENDING_C2": {
+                title: "「평범한 귀향」",
+                text: "아무 단서도 찾지 못했지만, 인물 C의 도움으로 이 낯선 마을을 벗어나 원래의 일상으로 돌아간다."
+            }
+        };
+    </script>
+    <script>
+        // game.js 역할: 게임 로직, 상태 관리, UI 처리를 담당합니다.
+
+        const storyData = gameData; // 위에서 정의된 스토리 데이터 사용
+        const endingList = endingData;
+
+        // --- 1. 게임 상태 변수 관리 ---
+        let gameState = {
+            // 시간 시스템
+            day: 1, 
+            time: 0, // 0:아침, 1:낮, 2:저녁, 3:밤
+            timeText: ["아침", "낮", "저녁", "밤"],
+
+            // 자원 시스템
+            hp: 50, // 체력 (최대 100)
+            money: 100, // 돈
+
+            // 관계 시스템
+            trustA: 0, 
+            trustB: 0, 
+            trustC: 0, 
+
+            // 추리 시스템
+            clues: [], // 획득한 단서 목록 (예: ["수상한 쪽지", "낡은 사진"])
+
+            // 현재 게임 진행 상황
+            currentSceneId: "START_SCENE",
+        };
+
+        // --- 2. HTML 요소 가져오기 ---
+        const storyTextEl = document.getElementById('story-text');
+        const choiceListEl = document.getElementById('choice-list');
+        const statusBoardEl = document.getElementById('status-board');
+        const gameContainerEl = document.getElementById('game-container'); 
+
+        // --- 3. UI 업데이트 함수 ---
+        /**
+         * 현재 상태 변수들을 기반으로 화면 상단 상태창을 업데이트합니다.
+         */
+        function updateStatusUI() {
+            statusBoardEl.innerHTML = `
+                <p>🗓️ **날짜:** ${gameState.day}일차, ${gameState.timeText[gameState.time]}</p>
+                <p>❤️ **체력:** ${Math.min(100, gameState.hp)} / 100</p>
+                <p>💰 **돈:** ${Math.max(0, gameState.money)}</p>
+                <p>🔍 **단서 수:** ${gameState.clues.length}개</p>
+            `;
+        }
+
+        /**
+         * 현재 Scene ID에 해당하는 스토리를 화면에 표시하고 선택지를 생성합니다.
+         */
+        function renderScene() {
+            const scene = storyData[gameState.currentSceneId];
+
+            if (!scene) {
+                storyTextEl.innerHTML = "<p>⚠️ **오류:** 장면 ID를 찾을 수 없습니다: " + gameState.currentSceneId + "</p>";
+                choiceListEl.innerHTML = "";
+                return;
+            }
+
+            storyTextEl.textContent = scene.text;
+            choiceListEl.innerHTML = "";
+
+            scene.choices.forEach((choice) => {
+                const button = document.createElement('button');
+                button.textContent = choice.text;
+                button.onclick = () => handleChoice(choice); 
+                
+                const listItem = document.createElement('li');
+                listItem.appendChild(button);
+                choiceListEl.appendChild(listItem);
+            });
+
+            updateStatusUI();
+        }
+
+        // --- 4. 선택지 처리 함수 ---
+        /**
+         * 플레이어가 선택지를 클릭했을 때 상태 변화를 처리하고 다음 장면으로 넘어갑니다.
+         */
+        function handleChoice(choice) {
+            // 1. 상태 변화 적용 (체력, 돈, 신뢰도 등)
+            if (choice.effect) {
+                const effect = choice.effect;
+                
+                gameState.hp = Math.min(100, gameState.hp + (effect.hp || 0));
+                gameState.money = Math.max(0, gameState.money + (effect.money || 0));
+
+                gameState.trustA += (effect.trustA || 0);
+                gameState.trustB += (effect.trustB || 0);
+                gameState.trustC += (effect.trustC || 0);
+
+                if (effect.clue && !gameState.clues.includes(effect.clue)) {
+                    gameState.clues.push(effect.clue);
+                }
+                
+                // 시간 진행 처리
+                if (effect.time && effect.time > 0) {
+                    for (let i = 0; i < effect.time; i++) {
+                        handleTimeAdvance();
+                    }
+                }
+            }
+
+            // 2. 다음 장면으로 이동하거나 특수 로직 실행
+            if (choice.nextSceneId === "TIME_ADVANCE") {
+                // '잠자기' 등의 시간 진행 행동
+                handleTimeAdvance();
+                gameState.currentSceneId = "START_SCENE"; // 다음 시간/날짜의 시작점으로 이동
+            } else if (choice.nextSceneId === "ENDING_CHECK") {
+                // 엔딩 시도 선택 시
+                checkAndTriggerEnding(); 
+                return; 
+            } else {
+                // 일반적인 장면 전환
+                gameState.currentSceneId = choice.nextSceneId;
+            }
+            
+            // 3. 다음 장면 렌더링
+            renderScene();
+        }
+
+        // --- 5. 날짜 루프 로직 ---
+        /**
+         * 시간이 1단계 진행될 때의 로직을 처리합니다.
+         */
+        function handleTimeAdvance() {
+            gameState.time++;
+
+            if (gameState.time > 3) { // 밤이 지나면
+                gameState.time = 0;
+                gameState.day++;
+                
+                // 5일째 아침에 강제로 엔딩 체크 유도 (스토리 진행 제한)
+                if (gameState.day >= 5) {
+                    checkAndTriggerEnding(true); 
+                }
+            }
+        }
+
+
+        // --- 6. 엔딩 조건 체크 및 실행 ---
+        /**
+         * 현재 상태(단서, 신뢰도)를 확인하여 어떤 해피엔딩에 도달했는지 확인하고 실행합니다.
+         */
+        function checkAndTriggerEnding() {
+            // 단서 조합 확인 
+            const hasClueX = gameState.clues.includes("수상한 쪽지");
+            const hasClueY = gameState.clues.includes("낡은 사진");
+            
+            // 진실 단서를 모두 모았는지 (단서를 더 추가하면 이 조건도 변경해야 합니다.)
+            const hasFullTruth = hasClueX && hasClueY; 
+
+            // 신뢰도 확인 (가장 높은 신뢰도를 가진 인물을 찾습니다.)
+            const trustScores = [
+                { char: 'A', score: gameState.trustA, id: 'A' },
+                { char: 'B', score: gameState.trustB, id: 'B' },
+                { char: 'C', score: gameState.trustC, id: 'C' }
+            ].sort((a, b) => b.score - a.score); 
+
+            let finalEndingId = "";
+            const primaryCharacter = trustScores[0].id; // 최고 신뢰도 인물 ID
+
+            // 6개 엔딩 분기 로직: (인물 + 진실 획득 여부)
+            if (primaryCharacter === 'A') {
+                finalEndingId = hasFullTruth ? "ENDING_A1" : "ENDING_A2"; 
+            } else if (primaryCharacter === 'B') {
+                finalEndingId = hasFullTruth ? "ENDING_B1" : "ENDING_B2";
+            } else if (primaryCharacter === 'C') {
+                finalEndingId = hasFullTruth ? "ENDING_C1" : "ENDING_C2";
+            } else {
+                // 예외 처리 (모든 신뢰도가 0일 경우)
+                finalEndingId = hasFullTruth ? "ENDING_C1" : "ENDING_C2";
+            }
+
+            // 엔딩 화면 표시
+            const ending = endingList[finalEndingId] || { title: "???", text: "알 수 없는 엔딩입니다." };
+
+            gameContainerEl.innerHTML = `
+                <div id="ending-screen">
+                    <h2>🎉 엔딩: ${ending.title} 🎉</h2>
+                    <p>${ending.text}</p>
+                    <hr>
+                    <p>당신의 이야기는 ${gameState.day}일차, ${gameState.timeText[gameState.time]}에 마무리되었습니다.</p>
+                    <button onclick="location.reload()">다시 시작</button>
+                </div>
+            `;
+        }
+
+
+        // --- 7. 게임 시작 함수 ---
+        function startGame() {
+            updateStatusUI(); 
+            renderScene();
+        }
+
+        // HTML 문서 로드 후 게임 시작
+        document.addEventListener('DOMContentLoaded', startGame);
+    </script>
+    </body>
+</html>
